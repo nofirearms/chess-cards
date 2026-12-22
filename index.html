@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Opening cards</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1f6f78">
+<meta name="theme-color" content="#141a22">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
@@ -105,6 +105,13 @@ input[type=range]{flex:1;width:100%;height:32px;accent-color:var(--ac)}
 #ttree i.fk::before{content:"";position:absolute;right:100%;bottom:40%;width:4px;height:100%;border-left:1.5px solid var(--mut);border-bottom:1.5px solid var(--mut)}
 #tban{min-height:40px;margin:6px 0;padding:8px 10px;border-radius:6px;text-align:center;font-weight:700;color:#fff;visibility:hidden}
 #tban.ok,#tban.bad{visibility:visible}#tban.ok{background:var(--ok)}#tban.bad{background:var(--bad)}
+html{background:var(--bg);color-scheme:light}
+:root[data-theme=slate],:root[data-theme=mocha]{color-scheme:dark}
+body{padding-bottom:env(safe-area-inset-bottom,0px)}
+nav{padding-top:calc(6px + env(safe-area-inset-top,0px))}
+#bwrap{position:relative;width:min(100vw - 24px,496px)}
+#tban{position:absolute;left:8px;right:8px;top:50%;transform:translateY(-50%);z-index:8;margin:0;min-height:0;padding:14px 10px;font-size:18px;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+.sq.used{box-shadow:inset 0 0 0 100px rgba(255,130,0,.5),inset 0 0 0 3px #d35400}
 </style></head><body>
 <nav id="nav">
 <button data-v="create" class="on" data-ico="plus" data-tt="n_create"></button>
@@ -147,8 +154,7 @@ input[type=range]{flex:1;width:100%;height:32px;accent-color:var(--ac)}
 <div id="tlines"></div>
 <div id="tneed"></div>
 <div id="ttree"></div>
-<div id="tban" role="status"></div>
-<div class="bd" id="tb"></div>
+<div id="bwrap"><div class="bd" id="tb"></div><div id="tban" role="status"></div></div>
 <div class="cmt" id="tcomm" hidden></div>
 <div class="msg" id="tmsg"></div>
 <div class="row"><button class="btn g" id="thint" data-ico="bulb" data-tt="tt_hint"></button><button class="btn g" id="treset" data-ico="reset" data-tt="tt_practice" hidden></button><button class="btn" id="tnext" data-ico="next" data-tt="tt_nextc" hidden></button><button class="btn g" id="tstop" data-ico="exit" data-tt="tt_stop"></button></div>
@@ -318,12 +324,14 @@ function applyTheme(){
   let th=S.theme||'auto';
   if(th==='auto')th=(typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches)?'slate':'cool';
   document.documentElement.dataset.theme=th;
+  const m=document.querySelector('meta[name=theme-color]');
+  if(m)m.content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 }
 if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if((S.theme||'auto')==='auto')applyTheme()});
 let toastT;
 function toast(x,c){const e=$('#toast');e.textContent=x;e.className=c||'';e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{e.hidden=true},2600)}
 
-const VERSION='1.7.0',VDATE='22.12.2026';
+const VERSION='1.8.0',VDATE='22.12.2026';
 const RF={cfA:v=>+v===0?t('anim_off'):v+' '+t('u_ms'),cfV:v=>+v===0?t('anim_off'):v+'%',cfX:v=>+v===0?t('anim_off'):v+' '+t('u_d')};
 const syncRange=id=>{const e=$('#'+id),v=$('#'+id+'v');if(e&&v)v.textContent=RF[id]?RF[id](e.value):e.value};
 document.addEventListener('input',e=>{if(e.target&&e.target.type==='range')syncRange(e.target.id)});
@@ -382,7 +390,7 @@ function mkBoard(el,onMove){
     for(let r=0;r<8;r++)for(let c=0;c<8;c++){
       const rr=B.flip?7-r:r,cc=B.flip?7-c:c,sq='abcdefgh'[cc]+(8-rr),p=bd[rr][cc];
       const d=document.createElement('div');d.dataset.sq=sq;
-      d.className='sq '+((rr+cc)%2?'dk':'lt')+(B.sel===sq?' sel':'')+(B.last&&B.last.includes(sq)?' last':'')+(tg.includes(sq)?' tg':'')+(ck&&p&&p.type==='k'&&p.color===B.chess.turn()?' chk':'');
+      d.className='sq '+((rr+cc)%2?'dk':'lt')+(B.sel===sq?' sel':'')+(B.last&&B.last.includes(sq)?' last':'')+(tg.includes(sq)?' tg':'')+(B.used&&B.used.includes(sq)?' used':'')+(ck&&p&&p.type==='k'&&p.color===B.chess.turn()?' chk':'');
       if(p)d.innerHTML='<span class="pc '+p.color+'">'+GL[p.type]+'</span>';
       el.appendChild(d);
     }
@@ -432,18 +440,18 @@ function mkBoard(el,onMove){
     an.oncancel=()=>b.classList.remove('anim');
   }
   B.play=(m,ms)=>{
-    const r=B.chess.move(m);if(r)B.last=[r.from,r.to];B.sel=null;B.draw();
+    B.used=null;const r=B.chess.move(m);if(r)B.last=[r.from,r.to];B.sel=null;B.draw();
     if(r)moveSound(r,B.chess);
     if(r&&ms>0){try{slide(r.from,r.to,ms)}catch(e){}}
     return r;
   };
   B.undo=ms=>{
-    const r=B.chess.undo();if(!r)return;
+    const r=B.chess.undo();if(!r)return;B.used=null;
     const h=B.chess.history({verbose:true}),l=h[h.length-1];
     B.last=l?[l.from,l.to]:null;B.sel=null;B.draw();snd('move');
     if(ms>0){try{slide(r.to,r.from,ms)}catch(e){}}
   };
-  B.reset=fen=>{B.chess=fen?new Chess(fen):new Chess();B.last=null;B.sel=null;B.draw()};
+  B.reset=fen=>{B.used=null;B.chess=fen?new Chess(fen):new Chess();B.last=null;B.sel=null;B.draw()};
   return B;
 }
 
@@ -688,8 +696,10 @@ function buildTree(lines,cmap,amap){
 const showComment=n=>{const e=$('#tcomm');e.textContent=(n&&n.cm)||'';e.hidden=!(n&&n.cm)};
 const pend=n=>n.k.length?n.k.reduce((a,c)=>a+pend(c),0):(T.st[n.li]===0?1:0);
 function pick(n){const ks=n.k.filter(c=>pend(c)>0),a=ks.length?ks:n.k;return a[Math.random()*a.length|0]}
+let banT;
 function banner(state){
   const e=$('#tban');e.className=state||'';e.textContent=state?t(state==='ok'?'f_line_ok':'f_line_bad'):'';
+  clearTimeout(banT);if(state)banT=setTimeout(()=>banner(),2000);
 }
 function renderTree(){
   const e=$('#ttree');if(!T||!T.root)return;
@@ -767,13 +777,21 @@ function rewind(){
   const c=T.c,rid=T.rid,ms=Math.round(S.cfg.anim/2);
   const back=()=>{
     if(!T||T.c!==c||T.rid!==rid)return;
-    TB.undo(ms);T.trail.pop();T.node=T.trail[T.trail.length-1]||T.root;
+    banner();TB.undo(ms);T.trail.pop();T.node=T.trail[T.trail.length-1]||T.root;
     showComment(T.node===T.root?(c.startCm?{cm:c.startCm}:null):T.node);
     renderTree();
     if(T.trail.length&&!pend(T.node))setTimeout(back,ms+60);
-    else setTimeout(()=>{if(T&&T.c===c&&T.rid===rid){T.rmis=T.prac?1:0;T.wr=false;T.lbad=false;banner();msg(T.prac?t('f_practice'):'');step()}},ms+125);
+    else setTimeout(()=>{if(T&&T.c===c&&T.rid===rid){T.rmis=T.prac?1:0;T.wr=false;T.lbad=false;msg(T.prac?t('f_practice'):'');showUsed()}},ms+125);
   };
   setTimeout(back,1300);
+}
+function showUsed(){
+  const c=T.c,rid=T.rid,n=T.node,legal=TB.chess.moves({verbose:true});
+  TB.used=n.k.filter(k=>!pend(k)).flatMap(k=>{const m=legal.find(x=>x.san===k.s);return m?[m.from,m.to]:[]});
+  TB.draw();
+  // if the computer moves next, leave the highlight on screen for a moment
+  const comp=TB.chess.turn()!==c.side||n.k.some(k=>k.au&&pend(k));
+  setTimeout(()=>{if(T&&T.c===c&&T.rid===rid&&T.node===n&&!T.fin)step()},comp?900:0);
 }
 function runEnd(){
   const li=T.node.li;
@@ -800,7 +818,7 @@ function userMove(m){
   const r=TB.chess.move(m);if(!r){TB.draw();return}
   const kid=T.node.k.find(x=>x.s===r.san);
   if(kid&&pend(kid)===0&&T.node.k.some(x=>x!==kid&&pend(x)>0)){TB.chess.undo();TB.draw();msg(t('f_done_branch'),'')}
-  else if(kid){if(!T.prac)T.ok++;T.mk.set(kid,T.wr?'bad':'ok');T.wr=false;T.node=kid;T.trail.push(kid);TB.last=[r.from,r.to];TB.draw();moveSound(r,TB.chess);showComment(kid);msg(T.prac?t('f_practice'):'');step()}
+  else if(kid){if(!T.prac)T.ok++;T.mk.set(kid,T.wr?'bad':'ok');T.wr=false;T.node=kid;T.trail.push(kid);TB.used=null;TB.last=[r.from,r.to];TB.draw();moveSound(r,TB.chess);showComment(kid);msg(T.prac?t('f_practice'):'');step()}
   else{
     TB.chess.undo();
     if(!T.prac){T.bad++;T.mis++;T.rmis++;penalize(T.c);$('#treset').hidden=false;renderNeed()}
