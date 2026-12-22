@@ -2,6 +2,10 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Opening cards</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f6f78">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <style>
 /* themes */
@@ -99,6 +103,8 @@ input[type=range]{flex:1;width:100%;height:32px;accent-color:var(--ac)}
 #ttree i.cur{outline:2px solid var(--fg)}
 #ttree i.end{border-style:dotted}
 #ttree i.fk::before{content:"";position:absolute;right:100%;bottom:40%;width:4px;height:100%;border-left:1.5px solid var(--mut);border-bottom:1.5px solid var(--mut)}
+#tban{min-height:40px;margin:6px 0;padding:8px 10px;border-radius:6px;text-align:center;font-weight:700;color:#fff;visibility:hidden}
+#tban.ok,#tban.bad{visibility:visible}#tban.ok{background:var(--ok)}#tban.bad{background:var(--bad)}
 </style></head><body>
 <nav id="nav">
 <button data-v="create" class="on" data-ico="plus" data-tt="n_create"></button>
@@ -141,6 +147,7 @@ input[type=range]{flex:1;width:100%;height:32px;accent-color:var(--ac)}
 <div id="tlines"></div>
 <div id="tneed"></div>
 <div id="ttree"></div>
+<div id="tban" role="status"></div>
 <div class="bd" id="tb"></div>
 <div class="cmt" id="tcomm" hidden></div>
 <div class="msg" id="tmsg"></div>
@@ -271,7 +278,7 @@ copy_pgn:['Копировать PGN','Copy PGN'],tt_copy:['Копировать 
 f_time:['Время: {0}.','Time: {0}.'],
 lbl_scm:['Комментарий к стартовому ходу (виден в начале тренировки)','Start move comment (shown at the start of the run)'],
 th_label:['Тема','Theme'],th_auto:['Как в системе','System'],th_cool:['Холодная светлая','Cool light'],th_warm:['Тёплая светлая','Warm light'],th_slate:['Холодная тёмная','Cool dark'],th_mocha:['Тёплая тёмная','Warm dark'],
-branches:['веток: {0}','lines: {0}'],lines_lbl:['Ветки','Lines'],f_done_branch:['Эта ветка уже пройдена, выбери другую.','This branch is already done, pick another one.'],f_err_all:['Были ошибки. Карточка вернётся в конце подхода, все ветки нужно пройти заново.','There were mistakes. The card returns at the end of the session; all lines must be solved again.'],f_err_rev:['Ошибка: уровень снижен, карточка остаётся на сегодня.','Mistake: the level is reduced, the card stays for today.'],f_err_learn:['Ошибка: очко не засчитано, карточка остаётся на сегодня.','Mistake: no point, the card stays for today.'],f_line_ok:['Ветка выполнена! Перематываю к развилке…','Line complete! Rewinding to the fork…'],f_line_bad:['Ветка пройдена с ошибками. Перематываю к развилке…','Line finished with mistakes. Rewinding to the fork…'],
+branches:['веток: {0}','lines: {0}'],lines_lbl:['Ветки','Lines'],f_done_branch:['Эта ветка уже пройдена, выбери другую.','This branch is already done, pick another one.'],f_err_all:['Были ошибки. Карточка вернётся в конце подхода, все ветки нужно пройти заново.','There were mistakes. The card returns at the end of the session; all lines must be solved again.'],f_err_rev:['Ошибка: уровень снижен, карточка остаётся на сегодня.','Mistake: the level is reduced, the card stays for today.'],f_err_learn:['Ошибка: очко не засчитано, карточка остаётся на сегодня.','Mistake: no point, the card stays for today.'],f_line_ok:['Ветка выполнена!','Line complete!'],f_line_bad:['Ветка пройдена с ошибками','Line finished with mistakes'],
 auto_lbl:['Автоход (сделает компьютер)','Auto move (played by the computer)'],
 loaded_tree:['Загружено ходов: {0}, с вариантами. Карточка начинается с начала партии.','Loaded {0} moves with variations. The card starts at the beginning of the game.'],
 u_h:['ч','h'],u_m:['мин','min'],u_s:['с','s']
@@ -316,7 +323,7 @@ if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').add
 let toastT;
 function toast(x,c){const e=$('#toast');e.textContent=x;e.className=c||'';e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{e.hidden=true},2600)}
 
-const VERSION='1.6.0',VDATE='22.12.2026';
+const VERSION='1.7.0',VDATE='22.12.2026';
 const RF={cfA:v=>+v===0?t('anim_off'):v+' '+t('u_ms'),cfV:v=>+v===0?t('anim_off'):v+'%',cfX:v=>+v===0?t('anim_off'):v+' '+t('u_d')};
 const syncRange=id=>{const e=$('#'+id),v=$('#'+id+'v');if(e&&v)v.textContent=RF[id]?RF[id](e.value):e.value};
 document.addEventListener('input',e=>{if(e.target&&e.target.type==='range')syncRange(e.target.id)});
@@ -681,6 +688,9 @@ function buildTree(lines,cmap,amap){
 const showComment=n=>{const e=$('#tcomm');e.textContent=(n&&n.cm)||'';e.hidden=!(n&&n.cm)};
 const pend=n=>n.k.length?n.k.reduce((a,c)=>a+pend(c),0):(T.st[n.li]===0?1:0);
 function pick(n){const ks=n.k.filter(c=>pend(c)>0),a=ks.length?ks:n.k;return a[Math.random()*a.length|0]}
+function banner(state){
+  const e=$('#tban');e.className=state||'';e.textContent=state?t(state==='ok'?'f_line_ok':'f_line_bad'):'';
+}
 function renderTree(){
   const e=$('#ttree');if(!T||!T.root)return;
   const c=T.c,p0=plyBase(c.startFen)+(c.prefix||[]).length;
@@ -731,7 +741,7 @@ function nextCard(){
 }
 function startRun(prac){
   const c=T.c;showComment(c.startCm?{cm:c.startCm}:null);
-  T.rid=(T.rid||0)+1;T.prac=!!prac;T.mk=new Map();T.wr=false;if(!prac)T.ptrail=null;
+  T.rid=(T.rid||0)+1;T.prac=!!prac;T.mk=new Map();T.wr=false;T.lbad=false;banner();if(!prac)T.ptrail=null;
   TB.flip=c.side==='b';TB.reset(c.startFen);
   (c.prefix||[]).forEach(x=>{const r=TB.chess.move(x);if(r)TB.last=[r.from,r.to]});TB.draw();
   T.node=T.root;T.trail=[];T.rmis=prac?1:0;setInfo();step();
@@ -754,30 +764,31 @@ function advance(kid){
 }
 // rewind to the deepest fork that still has unsolved lines
 function rewind(){
-  const c=T.c,rid=T.rid,ms=S.cfg.anim;
+  const c=T.c,rid=T.rid,ms=Math.round(S.cfg.anim/2);
   const back=()=>{
     if(!T||T.c!==c||T.rid!==rid)return;
     TB.undo(ms);T.trail.pop();T.node=T.trail[T.trail.length-1]||T.root;
     showComment(T.node===T.root?(c.startCm?{cm:c.startCm}:null):T.node);
     renderTree();
-    if(T.trail.length&&!pend(T.node))setTimeout(back,ms+120);
-    else setTimeout(()=>{if(T&&T.c===c&&T.rid===rid){T.rmis=T.prac?1:0;T.wr=false;msg(T.prac?t('f_practice'):'');step()}},ms+250);
+    if(T.trail.length&&!pend(T.node))setTimeout(back,ms+60);
+    else setTimeout(()=>{if(T&&T.c===c&&T.rid===rid){T.rmis=T.prac?1:0;T.wr=false;T.lbad=false;banner();msg(T.prac?t('f_practice'):'');step()}},ms+125);
   };
   setTimeout(back,1300);
 }
 function runEnd(){
   const li=T.node.li;
   TB.locked=true;
+  banner(T.lbad?'bad':'ok');msg('');
   if(T.post){
     T.st[li]=1;renderLines();
-    if(T.st.includes(0)){msg(t('f_line_ok'),'ok');rewind()}
+    if(T.st.includes(0))rewind();
     else{$('#thint').hidden=true;msg(t('f_practice_done'),'ok')}
     return;
   }
   if(T.st[li]===0)T.st[li]=T.rmis===0?1:2;
   renderLines();
   if(T.st.includes(0)){
-    msg(t(T.rmis===0?'f_line_ok':'f_line_bad'),T.rmis===0?'ok':'bad');rewind();
+    rewind();
   }else finish();
 }
 function penalize(c){
@@ -793,14 +804,14 @@ function userMove(m){
   else{
     TB.chess.undo();
     if(!T.prac){T.bad++;T.mis++;T.rmis++;penalize(T.c);$('#treset').hidden=false;renderNeed()}
-    T.wr=true;renderTree();TB.draw();snd('err');msg(T.prac?t('f_wrong_prac'):t('f_wrong'),'bad');
+    T.wr=true;T.lbad=true;renderTree();TB.draw();snd('err');msg(T.prac?t('f_wrong_prac'):t('f_wrong'),'bad');
   }
 }
 $('#thint').onclick=()=>{
   if(!T||T.fin||TB.locked)return;
   const f=T.ptrail&&T.ptrail[T.trail.length],kid=(f&&T.node.k.includes(f))?f:pick(T.node);
   if(!T.prac){T.mis++;T.rmis++;T.bad++;penalize(T.c);$('#treset').hidden=false;renderNeed()}
-  T.wr=true;msg(T.prac?t('f_practice'):t('f_hint'),'bad');advance(kid);
+  T.wr=true;T.lbad=true;msg(T.prac?t('f_practice'):t('f_hint'),'bad');advance(kid);
 };
 $('#treset').onclick=()=>{
   if(!T||!T.c||T.mis===0)return;
@@ -1009,4 +1020,5 @@ document.querySelectorAll('[data-ico]').forEach(b=>b.insertAdjacentHTML('afterbe
 $('#cdate').min=$('#cdate').value=dkey(Date.now());
 applyTheme();applyLang();
 CB.draw();TB.draw();refreshC();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
