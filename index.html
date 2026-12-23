@@ -343,39 +343,35 @@ const dayStart=x=>{const d=new Date(x);d.setHours(0,0,0,0);return d.getTime()};
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 
 /* ---------- board sounds (synthesised, no files) ---------- */
-let AC=null,NB=null;
 const volume=()=>(S.cfg.vol==null?60:S.cfg.vol)/100;
-/* The audio output is opened on the first touch and kept awake while the app is visible:
-   starting it at the moment of a move makes the sound arrive late. */
-function audio(){
-  if(!AC){
-    AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
-    NB=AC.createBuffer(1,Math.floor(AC.sampleRate*.25),AC.sampleRate);
-    const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const n=AC.createBufferSource(),g=AC.createGain();   // inaudible loop, stops the device from dozing off
-    n.buffer=NB;n.loop=true;g.gain.value=.0001;n.connect(g);g.connect(AC.destination);n.start();
-  }
-  if(AC.state!=='running')AC.resume().catch(()=>{});   // also covers 'interrupted' on iOS
-  return AC;
+/* Each sound is rendered once into a small WAV file and played by an ordinary <audio> element,
+   the same output path that music and video use. */
+const KINDS=['move','capture','castle','check','err'],SND={};
+let sndVol=null;
+function wav(buf){
+  const d=buf.getChannelData(0),v=new DataView(new ArrayBuffer(44+d.length*2));
+  const str=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  str(0,'RIFF');v.setUint32(4,36+d.length*2,true);str(8,'WAVE');str(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,buf.sampleRate,true);v.setUint32(28,buf.sampleRate*2,true);
+  v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,d.length*2,true);
+  for(let i=0;i<d.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);
+  return URL.createObjectURL(new Blob([v],{type:'audio/wav'}));
 }
-const wake=()=>{try{if(volume()&&!document.hidden)audio()}catch(e){}};
-['pointerdown','pointerup','touchend','keydown'].forEach(ev=>document.addEventListener(ev,wake,{capture:true,passive:true}));
-document.addEventListener('visibilitychange',()=>{if(!AC)return;if(document.hidden)AC.suspend().catch(()=>{});else wake()});
-function snd(kind){
-  const vol=volume();if(!vol)return;
-  try{
-    audio();
-    const now=AC.currentTime;
-    const env=(g,at,gain,dec)=>{g.gain.setValueAtTime(gain*vol,now+at);g.gain.exponentialRampToValueAtTime(.0001,now+at+dec)};
+function render(kind,vol){
+  const Off=window.OfflineAudioContext||window.webkitOfflineAudioContext,C=new Off(1,13230,44100);
+  const NB=C.createBuffer(1,11025,44100),d=NB.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    const env=(g,at,gain,dec)=>{g.gain.setValueAtTime(gain*vol,at);g.gain.exponentialRampToValueAtTime(.0001,at+dec)};
     const tone=(at,type,freq,gain,dec,fend)=>{
-      const o=AC.createOscillator(),g=AC.createGain();o.type=type;
-      o.frequency.setValueAtTime(freq,now+at);if(fend)o.frequency.exponentialRampToValueAtTime(fend,now+at+dec);
-      env(g,at,gain,dec);o.connect(g);g.connect(AC.destination);o.start(now+at);o.stop(now+at+dec+.02);
+      const o=C.createOscillator(),g=C.createGain();o.type=type;
+      o.frequency.setValueAtTime(freq,at);if(fend)o.frequency.exponentialRampToValueAtTime(fend,at+dec);
+      env(g,at,gain,dec);o.connect(g);g.connect(C.destination);o.start(at);o.stop(at+dec+.02);
     };
     const knock=(at,freq,body,gain,dec)=>{
-      const g=AC.createGain(),n=AC.createBufferSource(),f=AC.createBiquadFilter();
+      const g=C.createGain(),n=C.createBufferSource(),f=C.createBiquadFilter();
       env(g,at,gain,dec);n.buffer=NB;f.type='bandpass';f.frequency.value=freq;f.Q.value=.9;
-      n.connect(f);f.connect(g);g.connect(AC.destination);n.start(now+at);n.stop(now+at+dec+.02);
+      n.connect(f);f.connect(g);g.connect(C.destination);n.start(at);n.stop(at+dec+.02);
       tone(at,'sine',body,gain*.9,dec,body*.6);
     };
     if(kind==='capture'){knock(0,1700,140,.9,.1);knock(.045,1200,110,.5,.08)}
@@ -383,6 +379,33 @@ function snd(kind){
     else if(kind==='check'){knock(0,1300,160,.6,.08);tone(.05,'triangle',740,.12,.14)}
     else if(kind==='err')tone(0,'square',120,.1,.14);
     else knock(0,1100,170,.55,.07);
+  return new Promise(res=>{C.oncomplete=e=>res(wav(e.renderedBuffer));C.startRendering()});
+}
+function prepare(){
+  const vol=volume();if(!vol||vol===sndVol)return;
+  sndVol=vol;
+  KINDS.forEach(k=>{
+    const el=SND[k]||(SND[k]=new Audio());el.preload='auto';
+    render(k,vol).then(url=>{if(vol!==sndVol)return;if(el.src)URL.revokeObjectURL(el.src);el.src=url;el.load()});
+  });
+}
+/* iOS lets an element play later only after it has been started from a touch */
+let unlocked=false;
+function unlock(){
+  prepare();
+  if(unlocked||!KINDS.every(k=>SND[k]&&SND[k].src))return;
+  unlocked=true;
+  KINDS.forEach(k=>{const el=SND[k];el.muted=true;
+    el.play().then(()=>{if(el.muted){el.pause();el.currentTime=0;el.muted=false}}).catch(()=>{el.muted=false;unlocked=false})});
+}
+['pointerup','touchend','keydown'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
+function snd(kind){
+  if(!volume())return;
+  try{
+    prepare();
+    const el=SND[kind]||SND.move;
+    if(!el||!el.src)return;
+    el.muted=false;el.currentTime=0;el.play().catch(()=>{});
   }catch(e){}
 }
 function moveSound(r,ch){
@@ -1054,4 +1077,5 @@ $('#cdate').min=$('#cdate').value=dkey(Date.now());
 applyTheme();applyLang();
 CB.draw();TB.draw();refreshC();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+try{prepare()}catch(e){}
 </script></body></html>
