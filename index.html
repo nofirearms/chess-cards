@@ -349,7 +349,7 @@ const volume=()=>(S.cfg.vol==null?60:S.cfg.vol)/100;
    starting it at the moment of a move makes the sound arrive late. */
 function audio(){
   if(!AC){
-    AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
     NB=AC.createBuffer(1,Math.floor(AC.sampleRate*.25),AC.sampleRate);
     const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
     const n=AC.createBufferSource(),g=AC.createGain();   // inaudible loop, stops the device from dozing off
